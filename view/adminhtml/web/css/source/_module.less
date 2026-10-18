@@ -1,9 +1,11 @@
 //  Copyright © PerfCommerce. All rights reserved.
 //  See LICENSE for license details.
 
-//  Icon for the top-level PerfCommerce admin menu item (li.item-perfcommerce), reusing the admin icon font.
+//  PerfCommerce brand mark for the top-level admin menu item (li.item-perfcommerce).
+//  Replaces the icon-font glyph; the 64px image stays sharp on high-density screens in the 2.2rem icon slot.
 & when (@media-common = true) {
     .admin__menu .item-perfcommerce > a:before {
-        content: @icon-tool__content;
+        background: url('PerfCommerce_Base::images/perfcommerce-mark-ember-64.png') no-repeat center / contain;
+        content: '';
     }
 }
