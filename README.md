@@ -6,8 +6,9 @@ The shared foundation for all PerfCommerce Magento 2 / Hyvä modules:
 - the `PerfCommerce_Base::perfcommerce` ACL root
 - the `perfcommerce` configuration tab
 - an **About / Modules** admin page listing the installed PerfCommerce modules and their versions
-- *(planned, milestones 2–4)* an email sender service (sync/async through the message queue) and shared
-  store-relation and caching helpers
+- an **email sender service** for Magento email templates, sending from the store's configured identities
+  (sends synchronously for now; async queue mode comes in milestone 3)
+- *(planned, milestone 4)* shared store-relation and caching helpers
 
 Base ships no storefront code: no templates, no JS, no CSS.
 
@@ -38,6 +39,40 @@ and requires `"perfcommerce/module-base": "^1.0@dev"`.
 | Path | Scope | Default | Meaning |
 |---|---|---|---|
 | `perfcommerce_base/email/async` | default | `1` | Queue emails and send them from the consumer (used from milestone 3) |
+
+## Sending email
+Inject `PerfCommerce\Base\Api\EmailSenderInterface` plus the generated factories for the message and its addresses:
+```php
+public function __construct(
+    private readonly EmailSenderInterface $emailSender,
+    private readonly EmailMessageInterfaceFactory $messageFactory,   // PerfCommerce\Base\Api\Data\…
+    private readonly AddressInterfaceFactory $addressFactory,
+) {}
+
+$this->emailSender->send($this->messageFactory->create([
+    'storeId' => (int) $store->getId(),               // a store view, not 0
+    'templateIdentifier' => 'my_module_email_template',  // email_templates.xml id or admin template ID
+    'senderIdentity' => SenderIdentity::General,      // general|sales|support|custom1|custom2, never free text
+    'to' => [$this->addressFactory->create(['email' => 'jane@example.com', 'name' => 'Jane'])],
+    'templateVars' => ['form_title' => 'Contact', 'fields' => [['label' => 'Name', 'value' => 'Jane']]],
+    'cc' => [],
+    'bcc' => [],                                      // BCC display names are not sent
+    'replyTo' => $this->addressFactory->create(['email' => 'reply@example.com']),
+]));
+```
+- **Template variables:** scalars, `null` and nested arrays only (no models or objects), so the message can be queued
+  as JSON. Templates read array keys with dot syntax: `{{var form.title}}` for `['form' => ['title' => …]]`.
+- **Store context:** the template renders in the frontend area of `storeId`, with that store's theme, locale and
+  `{{var store.*}}`. The sender name and address are resolved for that store.
+- **Errors:** `send()` never throws. Invalid messages (bad store or address, header-injection characters in a name,
+  objects in template vars, sender identity not configured) and delivery failures are logged to
+  `var/log/perfcommerce_email.log`, with recipients masked as `j***@example.com`. Shoppers never see them.
+
+### Test from the CLI
+```bash
+bin/magento perfcommerce:email:test --to=you@example.com [--store=1] [--identity=general] [--template=perfcommerce_base_test_email]
+```
+This sends synchronously and prints every validation or delivery error, unlike `EmailSenderInterface`, which only logs.
 
 ## Extension points (for other PerfCommerce modules)
 Depend on Base in both `composer.json` (`"perfcommerce/module-base": "^1.0"`) and `etc/module.xml`

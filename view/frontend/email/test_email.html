@@ -1,0 +1,19 @@
+<!--
+/**
+ * Copyright © PerfCommerce. All rights reserved.
+ * See LICENSE for license details.
+ */
+-->
+<!--@subject {{trans "PerfCommerce test email from %store_name" store_name=$store.frontend_name}} @-->
+<!--@vars {
+"var store.frontend_name":"Store Name",
+"var sent_at":"Time the email was requested",
+"var mode":"Delivery mode (sync or async)"
+} @-->
+
+{{template config_path="design/email/header_template"}}
+
+<p>{{trans "This is a test email from PerfCommerce_Base."}}</p>
+<p>{{trans "Requested at %sent_at, delivery mode: %mode." sent_at=$sent_at mode=$mode}}</p>
+
+{{template config_path="design/email/footer_template"}}

@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © PerfCommerce. All rights reserved.
+ * See LICENSE for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <preference for="PerfCommerce\Base\Api\EmailSenderInterface" type="PerfCommerce\Base\Model\Email\Sender"/>
+    <preference for="PerfCommerce\Base\Api\Data\EmailMessageInterface"
+                type="PerfCommerce\Base\Model\Email\EmailMessage"/>
+    <preference for="PerfCommerce\Base\Api\Data\AddressInterface" type="PerfCommerce\Base\Model\Email\Address"/>
+
+    <!-- Dedicated log channel: var/log/perfcommerce_email.log -->
+    <virtualType name="PerfCommerceEmailLogHandler" type="Magento\Framework\Logger\Handler\Base">
+        <arguments>
+            <argument name="fileName" xsi:type="string">/var/log/perfcommerce_email.log</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PerfCommerceEmailLogger" type="Magento\Framework\Logger\Monolog">
+        <arguments>
+            <argument name="name" xsi:type="string">perfcommerce_email</argument>
+            <argument name="handlers" xsi:type="array">
+                <item name="file" xsi:type="object">PerfCommerceEmailLogHandler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="PerfCommerce\Base\Model\Email\Sender">
+        <arguments>
+            <argument name="logger" xsi:type="object">PerfCommerceEmailLogger</argument>
+        </arguments>
+    </type>
+
+    <type name="Magento\Framework\Console\CommandListInterface">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="perfcommerce_email_test" xsi:type="object">
+                    PerfCommerce\Base\Console\Command\SendTestEmail
+                </item>
+            </argument>
+        </arguments>
+    </type>
+    <type name="PerfCommerce\Base\Console\Command\SendTestEmail">
+        <arguments>
+            <argument name="syncSender" xsi:type="object">PerfCommerce\Base\Model\Email\SyncSender\Proxy</argument>
+        </arguments>
+    </type>
+</config>
