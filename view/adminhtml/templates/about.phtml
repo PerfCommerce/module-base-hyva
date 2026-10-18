@@ -1,0 +1,41 @@
+<?php
+/**
+ * Copyright © PerfCommerce. All rights reserved.
+ * See LICENSE for license details.
+ */
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use PerfCommerce\Base\Block\Adminhtml\About;
+
+/** @var About $block */
+/** @var Escaper $escaper */
+$modules = $block->getModules();
+?>
+<div class="admin__data-grid-wrap">
+    <table class="data-grid">
+        <thead>
+        <tr>
+            <th class="data-grid-th"><?= $escaper->escapeHtml(__('Module')) ?></th>
+            <th class="data-grid-th"><?= $escaper->escapeHtml(__('Composer Package')) ?></th>
+            <th class="data-grid-th"><?= $escaper->escapeHtml(__('Version')) ?></th>
+            <th class="data-grid-th"><?= $escaper->escapeHtml(__('Status')) ?></th>
+        </tr>
+        </thead>
+        <tbody>
+        <?php if (!$modules): ?>
+            <tr class="data-grid-tr-no-data">
+                <td colspan="4"><?= $escaper->escapeHtml(__('No PerfCommerce modules found.')) ?></td>
+            </tr>
+        <?php endif; ?>
+        <?php foreach ($modules as $module): ?>
+            <tr>
+                <td><?= $escaper->escapeHtml($module->name) ?></td>
+                <td><?= $escaper->escapeHtml($module->packageName ?: '—') ?></td>
+                <td><?= $escaper->escapeHtml($module->version ?: '—') ?></td>
+                <td><?= $escaper->escapeHtml($module->enabled ? __('Enabled') : __('Disabled')) ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+</div>

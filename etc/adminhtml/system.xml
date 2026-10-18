@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © PerfCommerce. All rights reserved.
+ * See LICENSE for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <!-- Shared tab; every PerfCommerce module puts its section(s) in tab="perfcommerce". -->
+        <tab id="perfcommerce" translate="label" sortOrder="150">
+            <label>PerfCommerce</label>
+        </tab>
+        <section id="perfcommerce_base" translate="label" sortOrder="10" showInDefault="1" showInWebsite="0"
+                 showInStore="0">
+            <label>Base</label>
+            <tab>perfcommerce</tab>
+            <resource>PerfCommerce_Base::config</resource>
+            <group id="email" translate="label" sortOrder="10" showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Email Sending</label>
+                <field id="async" translate="label comment" type="select" sortOrder="10" showInDefault="1"
+                       showInWebsite="0" showInStore="0">
+                    <label>Send Asynchronously</label>
+                    <comment><![CDATA[Queue emails and send them from the perfcommerce.email.send consumer,
+                        so storefront requests never wait on the mail server.
+                        The consumer must run (cron or queue:consumers:start).]]></comment>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>

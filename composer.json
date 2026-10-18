@@ -1,0 +1,29 @@
+{
+    "name": "perfcommerce/module-base",
+    "description": "PerfCommerce shared foundation: admin menu, ACL and configuration root, email sender service.",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "require": {
+        "php": ">=8.3",
+        "composer-runtime-api": "^2.0",
+        "magento/framework": "^103.0.7",
+        "magento/framework-message-queue": "*",
+        "magento/module-backend": "*",
+        "magento/module-config": "*",
+        "magento/module-email": "*",
+        "magento/module-store": "*"
+    },
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "PerfCommerce\\Base\\": ""
+        }
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "1.0.x-dev"
+        }
+    }
+}

@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © PerfCommerce. All rights reserved.
+ * See LICENSE for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
+    <menu>
+        <!-- Top-level item; other PerfCommerce modules add children with parent="PerfCommerce_Base::perfcommerce". -->
+        <add id="PerfCommerce_Base::perfcommerce" title="PerfCommerce" translate="title" module="PerfCommerce_Base"
+             sortOrder="85" resource="PerfCommerce_Base::perfcommerce"/>
+        <add id="PerfCommerce_Base::config_link" title="Configuration" translate="title" module="PerfCommerce_Base"
+             sortOrder="990" parent="PerfCommerce_Base::perfcommerce"
+             action="adminhtml/system_config/edit/section/perfcommerce_base" resource="PerfCommerce_Base::config"/>
+        <add id="PerfCommerce_Base::about" title="About / Modules" translate="title" module="PerfCommerce_Base"
+             sortOrder="1000" parent="PerfCommerce_Base::perfcommerce" action="perfcommerce/about/index"
+             resource="PerfCommerce_Base::about"/>
+    </menu>
+</config>

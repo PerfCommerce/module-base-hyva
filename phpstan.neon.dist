@@ -1,0 +1,6 @@
+# Run from the Magento root:
+#   vendor/bin/phpstan analyse -l 6 -c vendor/perfcommerce/module-base/phpstan.neon.dist vendor/perfcommerce/module-base
+# Paths are relative to this file; ../../../ is the Magento root both via vendor/ (symlink) and packages/.
+parameters:
+    scanDirectories:
+        - ../../../dev/tests/integration/framework
