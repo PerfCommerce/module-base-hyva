@@ -14,13 +14,13 @@ Environment checked: Magento Open Source 2.4.9 (framework 103.0.9), PHP 8.3.35, 
 | D3 | Branch alias | `extra.branch-alias: dev-main → 1.0.x-dev`, so dependants can require `^1.0` before the first tag. |
 | D4 | PHPStan | `bitexpert/phpstan-magento` is **not** added yet: M1 uses no generated classes. Integration tests extend classes in `dev/tests/integration/framework`, which the root does not autoload, so the module ships `phpstan.neon.dist` with `scanDirectories` for that folder. PHPStan is run with `-c vendor/perfcommerce/module-base/phpstan.neon.dist`. |
 | D5 | Template vars (M2) | Scalars and arrays only, in both sync and async mode, so the queue payload is plain JSON. Callers pass IDs or plain data, never models. |
-| D6 | Async failures (M3) | The consumer logs to the dedicated channel and retries up to N times (default 3, re-published with an attempt counter), then drops the message. It never requeues forever. |
+| D6 | Async failures (M3) | **Changed at M3:** retries happen inside the consumer, with backoff, not by re-publishing. See the Milestone 3 section. |
 | D7 | Shared helpers (M4) | (a) Store-relation trait/handler: **yes** (Modal, Slider, Forms, MegaMenu items, Attachments). (b) Cache contract: **yes**, as a composable cache-key builder plus a thin cached-block base (Modal, Slider, Forms, MegaMenu). (c) Admin store-view column/filter: **no**, core `Magento\Store\Ui\Component\Listing\Column\Store` and `Magento\Store\Model\System\Store` cover it. Final review at M4. |
 | D8 | Config section in M1 | A tab only renders when it has a visible section. M1 therefore adds `perfcommerce_base/email/async` (Yes/No, default scope only, default Yes). `Model\Config::isEmailAsync()` has no store argument because the field is global. |
 | D9 | About page | Plain admin Template block with a static table, not a UI grid. Lists `PerfCommerce_*` modules from `FullModuleList` (so disabled ones show too). The version comes from `Composer\InstalledVersions`, with a fallback to `PackageInfo` (which only reads a composer.json `version` key that VCS/path packages lack). |
 | D10 | Menu icon | The top-level `li.item-perfcommerce` uses the brand kit's `svg/mark/perfcommerce-mark-ember-on-dark.svg` (the kit recommends the on-dark variant for dark backgrounds, and the admin menu is dark), shipped as `view/adminhtml/web/images/perfcommerce-mark-ember-on-dark.svg` and set as the `a:before` background in `_module.less`. The label is reduced to `.9rem` with no letter-spacing for this item only: at the default 1rem / .025em, "PERFCOMMERCE" is about 84px in Open Sans, wider than the 78px column, so the final E wrapped. At .9rem it is about 73px. The selector is `.admin__menu .item-perfcommerce.level-0 > a`: core's default glyph rule `.admin__menu .level-0 > a:before` has the same specificity and is compiled after module `_module.less` files, so without the extra class it drew the hexagon over the mark. (History, 2026-10-18: admin font "tool" glyph → 64px PNG of the standard Ember mark → on-dark SVG.) |
 | D11 | Queue connection (M3) | `connection` is left out of the queue XML, so `DefaultValueProvider` picks `queue/default_connection`, then stomp, then amqp from env.php, otherwise `db`. It runs on MySQL now (no amqp in env.php) and switches by deployment config only. |
-| D12 | Consumer runtime (M3) | `cron_consumers_runner` is not set, so cron starts consumers by default. The README will document `queue:consumers:start perfcommerce.email.send` and the `cron_consumers_runner.consumers` allow-list case. |
+| D12 | Consumer runtime (M3) | `cron_consumers_runner` is not set, so cron would start consumers. **This environment has no cron, by the owner's choice (2026-10-18), so cron must not be added.** Verification uses `queue:consumers:start perfcommerce.email.send --max-messages=10`. The README documents cron, supervisor and the allow-list case. |
 | D13 | Mail transport (M2) | Checked at M2: Magento's own SMTP transport is configured (`system/smtp/transport=smtp`, host `mailcatcher`, port 1025). No sendmail binary is involved. Sent mail can be read at http://localhost:1080. |
 | D14 | Menu order | Base's own children use sortOrder 990 (Configuration) and 1000 (About), so module pages (below 990) appear above them. |
 
@@ -64,8 +64,7 @@ Environment checked: Magento Open Source 2.4.9 (framework 103.0.9), PHP 8.3.35, 
 - **Log channel:** Monolog virtual type `PerfCommerceEmailLogger` → `var/log/perfcommerce_email.log`. Log context has store,
   template, sender identity and masked `to` addresses (`j***@example.com`). Full addresses are not logged (GDPR); cc/bcc
   are omitted.
-- **Until M3, `Sender` always sends synchronously,** even though `perfcommerce_base/email/async` already defaults to Yes.
-  The async branch is added in M3.
+- (Superseded in M3) Until M3, `Sender` always sent synchronously.
 - **DTOs** are immutable constructor-only value objects created through the generated `EmailMessageInterfaceFactory` /
   `AddressInterfaceFactory` (named constructor arguments). `SenderIdentity` is a backed enum in `Api/Data`.
 - **Test template:** `perfcommerce_base_test_email` (frontend area, standard header/footer). Used by the CLI command and
@@ -76,3 +75,40 @@ Environment checked: Magento Open Source 2.4.9 (framework 103.0.9), PHP 8.3.35, 
   vars returned normally and wrote one log line listing both problems.
 - PHPCS note: native intersection-typed properties (`A&MockObject $x`) aren't recognised as documented by the Magento
   sniff, so mock properties in tests are untyped, with `@var A&MockObject` docblocks (core convention).
+
+## Milestone 3: async queue mode
+- **Queue config** (`communication.xml`, `queue_publisher.xml`, `queue_topology.xml`, `queue_consumer.xml`): topic and queue
+  `perfcommerce.email.send`, exchange `magento`, `request="string"` (a JSON payload). No `connection` attribute
+  anywhere (D11). Locally it runs on MySQL: `Magento_MysqlMq` created queue row `perfcommerce.email.send` at `setup:upgrade`.
+- **Payload:** a versioned JSON envelope (`MessageSerializer::VERSION = 1`) with store, template, vars, sender identity
+  and `[email, name]` pairs. `unserialize()` checks every field's type and the sender enum, and throws
+  `\InvalidArgumentException` for anything else. If the format changes, bump the version so old queued messages are
+  rejected cleanly instead of being misread.
+- **Validate before queueing.** `AsyncPublisher` runs `MessageValidator` in the request, so invalid messages are logged
+  where they were created and never queued. The consumer validates again via `SyncSender` (the store or identity config
+  may change while a message waits).
+- **Retries (changes D6).** Core `Consumer` calls `reject($message, requeue: false)` on any exception, so a failed
+  message is never retried by Magento. Re-publishing with an attempt counter (the plan's default) would retry almost
+  at once: the consumer picks up the republished message within about a second, so a short SMTP outage would use up all
+  attempts. Instead `Consumer::process()` retries in-process after `retryDelays` seconds (default `[2, 10]` →
+  3 attempts), then logs an error and returns normally (the message is acknowledged). Invalid messages and malformed
+  payloads are logged and not retried. The handler never throws.
+- **Area:** `queue:consumers:start` sets the `global` area. The consumer wraps the send in
+  `State::emulateAreaCode('frontend')`, the same as the CLI command. Store, theme and locale still come from the template's
+  own emulation (M2).
+- **Queue unavailable → sync fallback.** If publishing throws anything other than `InvalidMessageException`, `Sender`
+  logs a warning and sends synchronously instead of losing the email. This is a deliberate trade-off: in that case the
+  request does wait on SMTP, but a broken queue connection is an outage anyway.
+- **Consumer settings:** `maxIdleTime="60"`, so a consumer started by hand exits after 60 idle seconds instead of
+  waiting for `--max-messages` (env.php has `consumers_wait_for_messages=1`). `onlySpawnWhenMessageAvailable="1"`,
+  so the cron runner starts it only when mail is waiting. No `maxMessages` (the runner's default applies).
+- **CLI:** `--mode=sync|async` (default `sync`) ignores the config setting so both paths can be tested on demand.
+- **Integration test** (`Test/Integration/Model/Email/SenderTest.php`): with the `Config` fixture, sync mode sends
+  during the call and queues nothing. Async mode sends nothing during the call, leaves exactly one queued message,
+  and after `ConsumerFactory::get('perfcommerce.email.send')->process(1)` the email has been sent and the queue is empty.
+  Both modes check subject, To, From (`support` identity) and body. `TransportBuilderFactory` is stubbed to return the
+  framework's shared `TransportBuilderMock`, because `SyncSender` creates a builder per send (M2). The sandbox was
+  reinstalled so MysqlMq created the queue.
+- **Verified by hand (no cron):** `perfcommerce:email:test --mode=async` → mailcatcher unchanged, one message pending in
+  the queue → `bin/magento queue:consumers:start perfcommerce.email.send --max-messages=10` delivered it (rendered for
+  the store, "delivery mode: async") and exited after about 61s (idle limit). Repeated after `setup:di:compile`.

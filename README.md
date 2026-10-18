@@ -6,8 +6,8 @@ The shared foundation for all PerfCommerce Magento 2 / Hyvä modules:
 - the `PerfCommerce_Base::perfcommerce` ACL root
 - the `perfcommerce` configuration tab
 - an **About / Modules** admin page listing the installed PerfCommerce modules and their versions
-- an **email sender service** for Magento email templates, sending from the store's configured identities
-  (sends synchronously for now; async queue mode comes in milestone 3)
+- an **email sender service** for Magento email templates, sending from the store's configured identities,
+  either immediately or through the message queue (default), so storefront requests never wait on the mail server
 - *(planned, milestone 4)* shared store-relation and caching helpers
 
 Base ships no storefront code: no templates, no JS, no CSS.
@@ -38,7 +38,7 @@ and requires `"perfcommerce/module-base": "^1.0@dev"`.
 ## Configuration
 | Path | Scope | Default | Meaning |
 |---|---|---|---|
-| `perfcommerce_base/email/async` | default | `1` | Queue emails and send them from the consumer (used from milestone 3) |
+| `perfcommerce_base/email/async` | default | `1` | Queue emails and send them from the `perfcommerce.email.send` consumer |
 
 ## Sending email
 Inject `PerfCommerce\Base\Api\EmailSenderInterface` plus the generated factories for the message and its addresses:
@@ -68,11 +68,34 @@ $this->emailSender->send($this->messageFactory->create([
   objects in template vars, sender identity not configured) and delivery failures are logged to
   `var/log/perfcommerce_email.log`, with recipients masked as `j***@example.com`. Shoppers never see them.
 
+### Async mode (default) and the consumer
+With **Send Asynchronously = Yes**, `send()` validates the message during the request (invalid messages are logged
+right away and never queued) and publishes it to the `perfcommerce.email.send` topic. The
+`perfcommerce.email.send` consumer sends it.
+
+- **Queue backend:** none is configured in the module. Magento uses `queue/default_connection`, otherwise AMQP if
+  `env.php` has an `amqp` section, otherwise MySQL (`Magento_MysqlMq`). RabbitMQ is optional; to switch, run
+  `bin/magento setup:config:set --amqp-host=… --amqp-user=… --amqp-password=…` and then `setup:upgrade`.
+- **Running the consumer:** something must run it, or emails stay queued (nothing is lost).
+  - Magento cron starts it automatically (`cron_consumers_runner`), and only when messages are waiting
+    (`onlySpawnWhenMessageAvailable`). If `env.php` restricts `cron_consumers_runner.consumers`, add `perfcommerce.email.send`.
+  - Or by hand / supervisor: `bin/magento queue:consumers:start perfcommerce.email.send --max-messages=10`.
+    The consumer exits after 60 idle seconds (`maxIdleTime`).
+- **Failures:** a failed send is retried twice inside the consumer, after 2s and 10s (`retryDelays` argument of
+  `PerfCommerce\Base\Model\Email\Consumer` in `di.xml`), then logged and dropped. Messages that are invalid when
+  they're consumed (e.g. the store was deleted) are logged and dropped without retrying. The queue's own error status is
+  not used, because Magento's consumer never retries rejected messages.
+- **Queue unavailable:** if publishing fails (not a validation error), the email is sent synchronously and a warning
+  is logged, so it isn't lost.
+
 ### Test from the CLI
 ```bash
-bin/magento perfcommerce:email:test --to=you@example.com [--store=1] [--identity=general] [--template=perfcommerce_base_test_email]
+bin/magento perfcommerce:email:test --to=you@example.com [--mode=sync|async] [--store=1] [--identity=general] \
+    [--template=perfcommerce_base_test_email]
 ```
-This sends synchronously and prints every validation or delivery error, unlike `EmailSenderInterface`, which only logs.
+`--mode` (default `sync`) ignores the configuration setting so both paths can be tested. `sync` sends right away and
+prints every validation or delivery error (`EmailSenderInterface` only logs them). `async` validates and queues; then run
+the consumer as shown above.
 
 ## Extension points (for other PerfCommerce modules)
 Depend on Base in both `composer.json` (`"perfcommerce/module-base": "^1.0"`) and `etc/module.xml`

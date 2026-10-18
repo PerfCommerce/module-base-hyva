@@ -10,6 +10,8 @@ versioning: [SemVer](https://semver.org/).
 - `perfcommerce` configuration tab with section `perfcommerce_base` (`email/async`, default Yes).
 - PerfCommerce brand mark (Ember, on-dark SVG) as the admin menu icon; smaller menu label so "PerfCommerce" fits on one line.
 - Email sender service: `EmailSenderInterface`, message/address DTOs, `SenderIdentity` enum, server-side
-  validation, `var/log/perfcommerce_email.log` channel (synchronous sending).
-- `perfcommerce:email:test` CLI command and `perfcommerce_base_test_email` template.
+  validation, `var/log/perfcommerce_email.log` channel.
+- Async mode (default on): `perfcommerce.email.send` topic and consumer on the default queue connection (MySQL or
+  AMQP), in-consumer retries with backoff, synchronous fallback when the queue is unavailable.
+- `perfcommerce:email:test` CLI command (`--mode=sync|async`) and `perfcommerce_base_test_email` template.
 - About / Modules page listing installed PerfCommerce modules, Composer package, version and status.

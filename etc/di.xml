@@ -31,6 +31,16 @@
             <argument name="logger" xsi:type="object">PerfCommerceEmailLogger</argument>
         </arguments>
     </type>
+    <type name="PerfCommerce\Base\Model\Email\Consumer">
+        <arguments>
+            <argument name="logger" xsi:type="object">PerfCommerceEmailLogger</argument>
+            <!-- Seconds before each retry of a failed send (2 retries → 3 attempts in total). -->
+            <argument name="retryDelays" xsi:type="array">
+                <item name="first" xsi:type="number">2</item>
+                <item name="second" xsi:type="number">10</item>
+            </argument>
+        </arguments>
+    </type>
 
     <type name="Magento\Framework\Console\CommandListInterface">
         <arguments>
@@ -44,6 +54,9 @@
     <type name="PerfCommerce\Base\Console\Command\SendTestEmail">
         <arguments>
             <argument name="syncSender" xsi:type="object">PerfCommerce\Base\Model\Email\SyncSender\Proxy</argument>
+            <argument name="asyncPublisher" xsi:type="object">
+                PerfCommerce\Base\Model\Email\AsyncPublisher\Proxy
+            </argument>
         </arguments>
     </type>
 </config>

@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © PerfCommerce. All rights reserved.
+ * See LICENSE for license details.
+ */
+-->
+<!-- maxIdleTime: a consumer started by hand or by the cron runner exits after 60 idle seconds instead of polling
+     forever; onlySpawnWhenMessageAvailable: the cron runner only starts it when emails are waiting. -->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework-message-queue:etc/consumer.xsd">
+    <consumer name="perfcommerce.email.send" queue="perfcommerce.email.send"
+              handler="PerfCommerce\Base\Model\Email\Consumer::process"
+              maxIdleTime="60" onlySpawnWhenMessageAvailable="1"/>
+</config>
