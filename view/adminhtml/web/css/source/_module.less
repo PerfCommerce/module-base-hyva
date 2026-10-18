@@ -3,7 +3,9 @@
 
 //  Top-level PerfCommerce admin menu item (li.item-perfcommerce).
 & when (@media-common = true) {
-    .admin__menu .item-perfcommerce > a {
+    //  The extra .level-0 class outranks core's `.admin__menu .level-0 > a:before` default glyph,
+    //  which has equal specificity and is compiled after module styles.
+    .admin__menu .item-perfcommerce.level-0 > a {
         //  Brand mark (on-dark variant) replaces the icon-font glyph.
         &:before {
             background: url('PerfCommerce_Base::images/perfcommerce-mark-ember-on-dark.svg') no-repeat center / contain;
