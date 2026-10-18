@@ -13,5 +13,8 @@ versioning: [SemVer](https://semver.org/).
   validation, `var/log/perfcommerce_email.log` channel.
 - Async mode (default on): `perfcommerce.email.send` topic and consumer on the default queue connection (MySQL or
   AMQP), in-consumer retries with backoff, synchronous fallback when the queue is unavailable.
+- `Block\AbstractCachedBlock` (caching contract: module cache type switch, identities, cache key) and
+  `Model\Cache\AbstractCacheType`.
+- `Model\ResourceModel\StoreRelation` for `<entity>_store` link tables (load, batch load, diff save, store filter).
 - `perfcommerce:email:test` CLI command (`--mode=sync|async`) and `perfcommerce_base_test_email` template.
 - About / Modules page listing installed PerfCommerce modules, Composer package, version and status.

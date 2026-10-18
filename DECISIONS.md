@@ -15,7 +15,7 @@ Environment checked: Magento Open Source 2.4.9 (framework 103.0.9), PHP 8.3.35, 
 | D4 | PHPStan | `bitexpert/phpstan-magento` is **not** added yet: M1 uses no generated classes. Integration tests extend classes in `dev/tests/integration/framework`, which the root does not autoload, so the module ships `phpstan.neon.dist` with `scanDirectories` for that folder. PHPStan is run with `-c vendor/perfcommerce/module-base/phpstan.neon.dist`. |
 | D5 | Template vars (M2) | Scalars and arrays only, in both sync and async mode, so the queue payload is plain JSON. Callers pass IDs or plain data, never models. |
 | D6 | Async failures (M3) | **Changed at M3:** retries happen inside the consumer, with backoff, not by re-publishing. See the Milestone 3 section. |
-| D7 | Shared helpers (M4) | (a) Store-relation trait/handler: **yes** (Modal, Slider, Forms, MegaMenu items, Attachments). (b) Cache contract: **yes**, as a composable cache-key builder plus a thin cached-block base (Modal, Slider, Forms, MegaMenu). (c) Admin store-view column/filter: **no**, core `Magento\Store\Ui\Component\Listing\Column\Store` and `Magento\Store\Model\System\Store` cover it. Final review at M4. |
+| D7 | Shared helpers (M4) | Final at M4: (a) store relation as a **service** (`Model\ResourceModel\StoreRelation`), not a trait. (b) cache contract as `Block\AbstractCachedBlock` + `Model\Cache\AbstractCacheType`, with no separate key-builder class. (c) no admin store helper. See the Milestone 4 section. |
 | D8 | Config section in M1 | A tab only renders when it has a visible section. M1 therefore adds `perfcommerce_base/email/async` (Yes/No, default scope only, default Yes). `Model\Config::isEmailAsync()` has no store argument because the field is global. |
 | D9 | About page | Plain admin Template block with a static table, not a UI grid. Lists `PerfCommerce_*` modules from `FullModuleList` (so disabled ones show too). The version comes from `Composer\InstalledVersions`, with a fallback to `PackageInfo` (which only reads a composer.json `version` key that VCS/path packages lack). |
 | D10 | Menu icon | The top-level `li.item-perfcommerce` uses the brand kit's `svg/mark/perfcommerce-mark-ember-on-dark.svg` (the kit recommends the on-dark variant for dark backgrounds, and the admin menu is dark), shipped as `view/adminhtml/web/images/perfcommerce-mark-ember-on-dark.svg` and set as the `a:before` background in `_module.less`. The label is reduced to `.9rem` with no letter-spacing for this item only: at the default 1rem / .025em, "PERFCOMMERCE" is about 84px in Open Sans, wider than the 78px column, so the final E wrapped. At .9rem it is about 73px. The selector is `.admin__menu .item-perfcommerce.level-0 > a`: core's default glyph rule `.admin__menu .level-0 > a:before` has the same specificity and is compiled after module `_module.less` files, so without the extra class it drew the hexagon over the mark. (History, 2026-10-18: admin font "tool" glyph → 64px PNG of the standard Ember mark → on-dark SVG.) |
@@ -112,3 +112,41 @@ Environment checked: Magento Open Source 2.4.9 (framework 103.0.9), PHP 8.3.35, 
 - **Verified by hand (no cron):** `perfcommerce:email:test --mode=async` → mailcatcher unchanged, one message pending in
   the queue → `bin/magento queue:consumers:start perfcommerce.email.send --max-messages=10` delivered it (rendered for
   the store, "delivery mode: async") and exited after about 61s (idle limit). Repeated after `setup:di:compile`.
+
+## Milestone 4: shared abstractions
+Who uses them: the store relation is needed by Modal, Slider, Forms, MegaMenu items and ProductAttachments; the cached
+block and cache type by Modal, Slider, Forms and MegaMenu (ProductAttachments decides in its own plan).
+
+- **Store relation is a service, not a trait (changes the D7 wording).** A trait that overrides `_afterSave`/`_afterLoad`
+  collides with resource models that override them too, and it can't get dependencies injected. The service is called
+  explicitly with one line in each hook. Table names are passed already resolved (`$this->getTable(...)`), and the link column has
+  the same name as the main ID field.
+- **Store normalisation:** values are cast to int, de-duplicated and sorted. `0` (all store views) replaces specific
+  views, and an empty selection becomes `[0]`, so an entity is never saved invisible by accident. Modules that need
+  "no store" must validate that themselves.
+- **`save()` diffs** instead of delete-all-and-insert: fewer writes and no gap. It runs inside the resource model's save
+  transaction when called from `_afterSave`.
+- **`addStoreFilter()`** uses `entity IN (SELECT id FROM link WHERE store_id IN (store, 0))`, served by the required
+  `store_id` index. A JOIN would need DISTINCT or GROUP BY when an entity is in several stores. Note: Zend quotes a Select
+  as `(...)`, so the placeholder is `IN ?`, not `IN (?)`, which would become a scalar subquery.
+- **`loadMany()`/`attachToItems()`:** one query for a whole collection (no N+1), ordered by entity then store. Data key
+  `store_ids` (core grid column with `storeKey=store_ids`).
+- **Cached block:** core's `_loadCache`/`_saveCache` check `self::CACHE_GROUP` (`block_html`), which a subclass
+  can't override. So the module cache type is a second switch, applied in `getCacheLifetime()` (null when disabled or
+  when there is no entity). Caching therefore needs both types enabled. Entries also get the module cache type's tag
+  (Refresh in Cache Management cleans them). The cache key is type, entity, store, theme, template, plus opt-in customer group
+  (`customer_group` http context) and currency (`HttpContext::CONTEXT_CURRENCY`, falling back to the store's
+  current currency) and `getAdditionalCacheKeyInfo()`. `nameInLayout` is deliberately left out (widgets get random
+  names). Default lifetime is 86400 s, overridable via `cache_lifetime`; freshness comes from tag cleaning.
+- **No separate cache-key builder class (changes the D7 wording):** the logic is about 20 lines and only blocks
+  cache HTML. View models that need caching render the module's block.
+- **Model side is documentation only:** core `AbstractModel` already dispatches `clean_cache_by_tags` and cleans
+  `_cacheTag` identities on save/delete, which the FPC observer turns into page purges. Modules only set
+  `_cacheTag` + `IdentityInterface`.
+- **Tests:** `StoreRelationTest` (integration) runs against core `cms_block`/`cms_block_store`, which has the same
+  shape as our link tables, so Base needs no schema. `AbstractCachedBlockTest` uses a test block plus a
+  `TestCacheType` mapped to core `collections` (tag `COLLECTION_DATA`). It covers: second render cached, entity tag clean,
+  Refresh on the cache type, type disabled → not cached, no entity → not cached, identities, cache key by group and by currency
+  only when opted in.
+- **Bug caught by PHPStan:** `StoreManagerInterface::CONTEXT_CURRENCY` doesn't exist; the constant is on
+  `Magento\Framework\App\Http\Context`. The currency branch had no test, so it would have caused a fatal error. Fixed, and a test was added.

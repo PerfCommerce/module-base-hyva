@@ -8,7 +8,8 @@ The shared foundation for all PerfCommerce Magento 2 / Hyvä modules:
 - an **About / Modules** admin page listing the installed PerfCommerce modules and their versions
 - an **email sender service** for Magento email templates, sending from the store's configured identities,
   either immediately or through the message queue (default), so storefront requests never wait on the mail server
-- *(planned, milestone 4)* shared store-relation and caching helpers
+- shared building blocks for other modules: a **cached block base** that implements the caching contract, a **cache type base**,
+  and a **store-relation service** for `<entity>_store` link tables
 
 Base ships no storefront code: no templates, no JS, no CSS.
 
@@ -96,6 +97,113 @@ bin/magento perfcommerce:email:test --to=you@example.com [--mode=sync|async] [--
 `--mode` (default `sync`) ignores the configuration setting so both paths can be tested. `sync` sends right away and
 prints every validation or delivery error (`EmailSenderInterface` only logs them). `async` validates and queues; then run
 the consumer as shown above.
+
+## Caching helpers (for modules that render HTML)
+**1. Cache type:** your module's switch in System → Cache Management.
+```php
+namespace PerfCommerce\Slider\Model\Cache;
+
+class Type extends \PerfCommerce\Base\Model\Cache\AbstractCacheType
+{
+    public const TYPE_IDENTIFIER = 'perfcommerce_slider';
+    public const CACHE_TAG = 'PERFCOMMERCE_SLIDER';
+}
+```
+```xml
+<!-- etc/cache.xml -->
+<type name="perfcommerce_slider" translate="label,description" instance="PerfCommerce\Slider\Model\Cache\Type">
+    <label>PerfCommerce Slider</label>
+    <description>Rendered slider HTML</description>
+</type>
+```
+**2. Block:** extend `PerfCommerce\Base\Block\AbstractCachedBlock` (add `BlockInterface` for widgets):
+```php
+protected function getCacheTypeClass(): string { return \PerfCommerce\Slider\Model\Cache\Type::class; }
+protected function getEntityCacheTag(): string { return \PerfCommerce\Slider\Model\Slider::CACHE_TAG; } // 'perfcommerce_slider'
+protected function getCacheEntityId(): ?int { return $this->getSlider()?->getId() ? (int) $this->getSlider()->getId() : null; }
+// optional:
+protected function getRelatedIdentities(): array { return ['cat_p_12', 'cms_b_3']; } // entities shown in the output
+protected function getAdditionalCacheKeyInfo(): array { return [$this->getData('css_class')]; } // widget params etc.
+protected function isCacheVaryByCustomerGroup(): bool { return $this->showsPrices(); }
+protected function isCacheVaryByCurrency(): bool { return $this->showsPrices(); }
+```
+What you get:
+- **Cached only when both cache types are enabled:** your module's type and Magento's "Blocks HTML output". Not cached
+  when `getCacheEntityId()` is null.
+- **Cache key:** cache type, entity, store, theme and template, plus customer group / currency only if you opt in.
+  The block's name in layout is not part of the key, so widgets with random names share cache entries.
+- **Identities:** `perfcommerce_slider_<id>` plus the related tags. Full page cache tags every page that renders the
+  block, including widgets inside CMS content.
+- Entries carry your cache type's tag, so **Refresh** in Cache Management cleans them. Default lifetime is
+  1 day; set `cache_lifetime` in layout or block data to change it.
+
+**3. Entity model:** give it the same cache tag. Saving or deleting it then cleans block cache and full page cache, and
+purges Varnish, through core's `clean_cache_by_tags`:
+```php
+class Slider extends AbstractModel implements SliderInterface, IdentityInterface
+{
+    public const CACHE_TAG = 'perfcommerce_slider';
+    protected $_cacheTag = self::CACHE_TAG;
+    public function getIdentities() { return [self::CACHE_TAG . '_' . $this->getId()]; }
+}
+```
+Never render per-customer data in these blocks; use Hyvä private section data on the client.
+
+## Store-view assignment helper
+`PerfCommerce\Base\Model\ResourceModel\StoreRelation` handles `<entity>_store` link tables (store ID `0` = all store views).
+```xml
+<!-- etc/db_schema.xml -->
+<table name="perfcommerce_slider_store" resource="default" engine="innodb" comment="Slider to store view">
+    <column xsi:type="int" name="slider_id" unsigned="true" nullable="false"/>
+    <column xsi:type="smallint" name="store_id" unsigned="true" nullable="false"/>
+    <constraint xsi:type="primary" referenceId="PRIMARY"><column name="slider_id"/><column name="store_id"/></constraint>
+    <!-- Serves StoreRelation::addStoreFilter(): WHERE store_id IN (<store>, 0) -->
+    <index referenceId="PERFCOMMERCE_SLIDER_STORE_STORE_ID" indexType="btree"><column name="store_id"/></index>
+    <constraint xsi:type="foreign" referenceId="PERFCOMMERCE_SLIDER_STORE_SLIDER_ID_PERFCOMMERCE_SLIDER_SLIDER_ID"
+                table="perfcommerce_slider_store" column="slider_id" referenceTable="perfcommerce_slider"
+                referenceColumn="slider_id" onDelete="CASCADE"/>
+    <constraint xsi:type="foreign" referenceId="PERFCOMMERCE_SLIDER_STORE_STORE_ID_STORE_STORE_ID"
+                table="perfcommerce_slider_store" column="store_id" referenceTable="store"
+                referenceColumn="store_id" onDelete="CASCADE"/>
+</table>
+```
+The link column has the same name as the main table's ID field. Call the service from your resource model and collection:
+```php
+// ResourceModel\Slider
+protected function _afterSave(AbstractModel $object)
+{
+    if ($object->hasData('store_ids')) {
+        $this->storeRelation->save($this->getTable('perfcommerce_slider_store'), $this->getIdFieldName(),
+            (int) $object->getId(), (array) $object->getData('store_ids'));
+    }
+    return parent::_afterSave($object);
+}
+protected function _afterLoad(AbstractModel $object)
+{
+    $object->setData('store_ids', $this->storeRelation->load($this->getTable('perfcommerce_slider_store'),
+        $this->getIdFieldName(), (int) $object->getId()));
+    return parent::_afterLoad($object);
+}
+
+// ResourceModel\Slider\Collection
+public function addStoreFilter(int $storeId): self
+{
+    $this->storeRelation->addStoreFilter($this->getSelect(), $this->getTable('perfcommerce_slider_store'),
+        'slider_id', 'main_table.slider_id', $storeId);
+    return $this;
+}
+protected function _afterLoad()
+{
+    $this->storeRelation->attachToItems($this->getItems(), $this->getTable('perfcommerce_slider_store'), 'slider_id');
+    return parent::_afterLoad();
+}
+```
+- `save()` changes only the rows that differ. "All store views" (`0`) replaces specific views, and an empty
+  selection is saved as `0`.
+- `attachToItems()` loads the store IDs of every item in one query.
+- Admin grids and forms use core components with data key `store_ids`. Grid column:
+  `Magento\Store\Ui\Component\Listing\Column\Store` with `<argument name="storeKey" xsi:type="string">store_ids</argument>`.
+  Form multiselect options: `Magento\Store\Ui\Component\Listing\Column\Store\Options`.
 
 ## Extension points (for other PerfCommerce modules)
 Depend on Base in both `composer.json` (`"perfcommerce/module-base": "^1.0"`) and `etc/module.xml`
