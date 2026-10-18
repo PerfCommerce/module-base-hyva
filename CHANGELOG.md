@@ -8,5 +8,5 @@ versioning: [SemVer](https://semver.org/).
 - Top-level **PerfCommerce** admin menu with "Configuration" and "About / Modules" entries.
 - ACL root `PerfCommerce_Base::perfcommerce`, plus `PerfCommerce_Base::about` and `PerfCommerce_Base::config`.
 - `perfcommerce` configuration tab with section `perfcommerce_base` (`email/async`, default Yes).
-- PerfCommerce brand mark (Ember) as the admin menu icon.
+- PerfCommerce brand mark (Ember, on-dark SVG) as the admin menu icon; smaller menu label so "PerfCommerce" fits on one line.
 - About / Modules page listing installed PerfCommerce modules, Composer package, version and status.

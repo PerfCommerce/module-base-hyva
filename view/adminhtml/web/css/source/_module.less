@@ -1,11 +1,19 @@
 //  Copyright © PerfCommerce. All rights reserved.
 //  See LICENSE for license details.
 
-//  PerfCommerce brand mark for the top-level admin menu item (li.item-perfcommerce).
-//  Replaces the icon-font glyph; the 64px image stays sharp on high-density screens in the 2.2rem icon slot.
+//  Top-level PerfCommerce admin menu item (li.item-perfcommerce).
 & when (@media-common = true) {
-    .admin__menu .item-perfcommerce > a:before {
-        background: url('PerfCommerce_Base::images/perfcommerce-mark-ember-64.png') no-repeat center / contain;
-        content: '';
+    .admin__menu .item-perfcommerce > a {
+        //  Brand mark (on-dark variant) replaces the icon-font glyph.
+        &:before {
+            background: url('PerfCommerce_Base::images/perfcommerce-mark-ember-on-dark.svg') no-repeat center / contain;
+            content: '';
+        }
+
+        //  At the default 1rem the label is wider than the 7.8rem column and the final E wraps.
+        > span {
+            font-size: .9rem;
+            letter-spacing: 0;
+        }
     }
 }
