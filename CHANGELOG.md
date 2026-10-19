@@ -19,6 +19,8 @@ versioning: [SemVer](https://semver.org/).
 - `perfcommerce:email:test` CLI command (`--mode=sync|async`) and `perfcommerce_base_test_email` template.
 - About / Modules page listing installed PerfCommerce modules, Composer package, version and status.
 - `Model\AbstractCachedModel`: entity models whose saves and deletes clean only their own cache entries (by identities).
+- `Observer\CleanCacheByEntityIdentities`: saving or deleting a CMS block (or another configured core entity) also cleans block
+  cache entries tagged with its identities.
 
 ### Fixed
 - The documented entity-model recipe (core `AbstractModel` + `_cacheTag`) cleaned every cached entity of a module on any save. Use

@@ -150,6 +150,22 @@ class Slider extends \PerfCommerce\Base\Model\AbstractCachedModel implements Sli
 ```
 Don't extend core `AbstractModel` directly. Its `cleanModelCache()` cleans the generic `$_cacheTag`, which equals your cache
 type's tag (cache tags are case-insensitive), so saving one entity would clean every cached entity of the module.
+**4. Core entities rendered in your block (CMS blocks, …):** return their identities from `getRelatedIdentities()`. For CMS
+blocks that is all you need. Core only purges the full page cache when a CMS block is saved, so Base's
+`Observer\CleanCacheByEntityIdentities` (global `clean_cache_by_tags`) also cleans block cache entries by the block's identities
+(`cms_b_<id>`, `cms_b_<identifier>`). To cover another core entity (one implementing `IdentityInterface` that isn't EAV; EAV entities
+are cleaned by core already), add its model class in your module's **global** `etc/di.xml` (an area-scoped argument would replace
+the list):
+```xml
+<type name="PerfCommerce\Base\Observer\CleanCacheByEntityIdentities">
+    <arguments>
+        <argument name="entityClasses" xsi:type="array">
+            <item name="cms_page" xsi:type="string">Magento\Cms\Model\Page</item>
+        </argument>
+    </arguments>
+</type>
+```
+
 Never render per-customer data in these blocks; use Hyvä private section data on the client.
 
 ## Store-view assignment helper

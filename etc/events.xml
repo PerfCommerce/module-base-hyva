@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © PerfCommerce. All rights reserved.
+ * See LICENSE for license details.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <!-- Global (saves happen in adminhtml, webapi, crontab, …): clean block caches by core entity identities. -->
+    <event name="clean_cache_by_tags">
+        <observer name="perfcommerce_base_clean_by_identities"
+                  instance="PerfCommerce\Base\Observer\CleanCacheByEntityIdentities"/>
+    </event>
+</config>

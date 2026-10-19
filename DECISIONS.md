@@ -167,3 +167,20 @@ other repos from a module session").
   cleans only its own entry; cleaning the generic tag (core behaviour) removes every entry. The first test fails when the test model
   uses the old recipe (checked).
 - **Module impact:** PerfCommerce_Modal's `Model\Modal` now extends it. Slider, Forms, MegaMenu, … should follow the README recipe.
+
+## Change from the Modal session (2026-10-19): `Observer\CleanCacheByEntityIdentities`
+Also made from the PerfCommerce_Modal session with the owner's explicit approval (CLAUDE.md §9 exception).
+- **Problem (found by PerfCommerce_Modal's cache tests):** saving a CMS block purges the FPC by its identities (`clean_cache_by_tags`),
+  but the application cache only by the generic `cms_b` tag (`AbstractModel::cleanModelCache()`). Core's `FlushCacheByTags` plugin,
+  which cleans by identities, is only attached to EAV resource models. A cached PerfCommerce block that renders a CMS block therefore kept
+  the old content after a save (up to its lifetime) and re-filled pages with it. Core doesn't hit this because it doesn't block-cache CMS
+  blocks.
+- **Fix:** a global `clean_cache_by_tags` observer that, for the entity classes in its `entityClasses` di argument, cleans
+  `CacheInterface` by `getIdentities()`. The default is `Magento\Cms\Model\Block`; modules add classes in their global `etc/di.xml`.
+  The classes are only referenced by name, so Base gains no Composer dependency on `magento/module-cms`. It is restricted to a list
+  (not every entity) so the extra clean only runs where a PerfCommerce block can cache the entity. PerfCommerce models use
+  `Model\AbstractCachedModel` instead.
+- **Proof:** `Test/Integration/Observer/CleanCacheByEntityIdentitiesTest`: a save cleans entries tagged with the block's ID and
+  identifier and leaves another block's entry; a delete cleans; an entity that isn't configured (CMS page) is left alone. The save and
+  Modal's `ModalCacheTest::savingTheCmsBlockCleansAModalThatShowsIt` both fail without the observer (checked).
+- Replaces PerfCommerce_Modal's own `Observer\CleanCacheByCmsBlockTags`, which was removed there.
