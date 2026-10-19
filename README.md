@@ -137,16 +137,19 @@ What you get:
 - Entries carry your cache type's tag, so **Refresh** in Cache Management cleans them. Default lifetime is
   1 day; set `cache_lifetime` in layout or block data to change it.
 
-**3. Entity model:** give it the same cache tag. Saving or deleting it then cleans block cache and full page cache, and
-purges Varnish, through core's `clean_cache_by_tags`:
+**3. Entity model:** extend `PerfCommerce\Base\Model\AbstractCachedModel` and give it the same cache tag. Saving or
+deleting an entity then cleans **only that entity's** block cache entries and pages (and purges Varnish through core's
+`clean_cache_by_tags`):
 ```php
-class Slider extends AbstractModel implements SliderInterface, IdentityInterface
+class Slider extends \PerfCommerce\Base\Model\AbstractCachedModel implements SliderInterface
 {
     public const CACHE_TAG = 'perfcommerce_slider';
     protected $_cacheTag = self::CACHE_TAG;
-    public function getIdentities() { return [self::CACHE_TAG . '_' . $this->getId()]; }
+    // getIdentities() returns ['perfcommerce_slider_<id>']; override it to add more (e.g. an identifier tag).
 }
 ```
+Don't extend core `AbstractModel` directly. Its `cleanModelCache()` cleans the generic `$_cacheTag`, which equals your cache
+type's tag (cache tags are case-insensitive), so saving one entity would clean every cached entity of the module.
 Never render per-customer data in these blocks; use Hyvä private section data on the client.
 
 ## Store-view assignment helper

@@ -18,3 +18,8 @@ versioning: [SemVer](https://semver.org/).
 - `Model\ResourceModel\StoreRelation` for `<entity>_store` link tables (load, batch load, diff save, store filter).
 - `perfcommerce:email:test` CLI command (`--mode=sync|async`) and `perfcommerce_base_test_email` template.
 - About / Modules page listing installed PerfCommerce modules, Composer package, version and status.
+- `Model\AbstractCachedModel`: entity models whose saves and deletes clean only their own cache entries (by identities).
+
+### Fixed
+- The documented entity-model recipe (core `AbstractModel` + `_cacheTag`) cleaned every cached entity of a module on any save. Use
+  `Model\AbstractCachedModel` instead.

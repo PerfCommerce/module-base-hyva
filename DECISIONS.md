@@ -140,9 +140,9 @@ block and cache type by Modal, Slider, Forms and MegaMenu (ProductAttachments de
   names). Default lifetime is 86400 s, overridable via `cache_lifetime`; freshness comes from tag cleaning.
 - **No separate cache-key builder class (changes the D7 wording):** the logic is about 20 lines and only blocks
   cache HTML. View models that need caching render the module's block.
-- **Model side is documentation only:** core `AbstractModel` already dispatches `clean_cache_by_tags` and cleans
-  `_cacheTag` identities on save/delete, which the FPC observer turns into page purges. Modules only set
-  `_cacheTag` + `IdentityInterface`.
+- (Superseded on 2026-10-19, see below) **Model side is documentation only:** core `AbstractModel` already dispatches
+  `clean_cache_by_tags` and cleans `_cacheTag` identities on save/delete, which the FPC observer turns into page purges.
+  Modules only set `_cacheTag` + `IdentityInterface`.
 - **Tests:** `StoreRelationTest` (integration) runs against core `cms_block`/`cms_block_store`, which has the same
   shape as our link tables, so Base needs no schema. `AbstractCachedBlockTest` uses a test block plus a
   `TestCacheType` mapped to core `collections` (tag `COLLECTION_DATA`). It covers: second render cached, entity tag clean,
@@ -150,3 +150,20 @@ block and cache type by Modal, Slider, Forms and MegaMenu (ProductAttachments de
   only when opted in.
 - **Bug caught by PHPStan:** `StoreManagerInterface::CONTEXT_CURRENCY` doesn't exist; the constant is on
   `Magento\Framework\App\Http\Context`. The currency branch had no test, so it would have caused a fatal error. Fixed, and a test was added.
+
+## Change from the Modal session (2026-10-19): `Model\AbstractCachedModel`
+Made from the PerfCommerce_Modal session with the owner's explicit approval (an exception to CLAUDE.md §9, "do not modify
+other repos from a module session").
+- **The M4 statement above was wrong.** Core `AbstractModel::cleanModelCache()` (called from `afterSave()` and
+  `beforeDelete()`) cleans only the generic `$_cacheTag` (e.g. `perfcommerce_modal`), not the entity's identities. Block cache
+  entries were still cleaned on save, but only by accident: cache tags are case-insensitive, so the generic tag equals the module
+  cache type's tag (`PERFCOMMERCE_MODAL`) that `AbstractCachedBlock` puts on every entry. **Saving one entity cleaned every cached
+  entity of the module.** Pages were unaffected (the FPC and Varnish are purged per identity through `clean_cache_by_tags`). If either
+  tag had been renamed, block cache entries would have gone stale after a save.
+- **Fix:** `Model\AbstractCachedModel` (extends `AbstractModel`, implements `IdentityInterface`). `getIdentities()` defaults to
+  `<cache tag>_<id>`, and `cleanModelCache()` cleans `getIdentities()` instead of the generic tag. An abstract class rather than a
+  trait, to match `AbstractCachedBlock`/`AbstractCacheType`. The README recipe now extends it.
+- **Proof:** `Test/Integration/Model/AbstractCachedModelTest`. With entries tagged like `AbstractCachedBlock` ones, saving entity 7
+  cleans only its own entry; cleaning the generic tag (core behaviour) removes every entry. The first test fails when the test model
+  uses the old recipe (checked).
+- **Module impact:** PerfCommerce_Modal's `Model\Modal` now extends it. Slider, Forms, MegaMenu, … should follow the README recipe.

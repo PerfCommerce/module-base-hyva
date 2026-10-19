@@ -20,7 +20,7 @@ use PerfCommerce\Base\Model\Cache\AbstractCacheType;
  * - The module's own cache type is the on/off switch: when it is disabled (or the entity is unknown) the block
  *   is not cached. Magento additionally requires the core "Blocks HTML output" type to be enabled.
  * - Identities: "<entity tag>_<id>" plus getRelatedIdentities(); FPC tags every page that renders the block, and
- *   saving the entity (a model with the same cache tag) cleans both block and page caches.
+ *   saving the entity (an AbstractCachedModel with the same cache tag) cleans its block and page cache entries.
  * - Cache entries carry the module cache type's tag, so refreshing that type in Cache Management cleans them.
  * - Cache key: cache type, entity id, store, theme, template; customer group and currency only when opted in.
  *   Never render per-customer data in these blocks.
